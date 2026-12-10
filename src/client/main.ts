@@ -489,6 +489,10 @@ async function handleAction(action: string, id?: string, dateKey?: string, compl
     closeModal();
     return;
   }
+  if (action === "test-notification") {
+    await sendTestNotification();
+    return;
+  }
   if (action === "edit-task" && id) {
     const task = state.adminTasks.find((item) => item.id === id);
     if (task) openModal(task);
@@ -530,6 +534,32 @@ async function handleAction(action: string, id?: string, dateKey?: string, compl
   }
   if (action === "retry") {
     await refreshData();
+  }
+}
+
+async function sendTestNotification(): Promise<void> {
+  if (!("Notification" in window)) {
+    showToast("Notifications unavailable", "This browser does not support web notifications.");
+    return;
+  }
+
+  try {
+    const permission = Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
+
+    if (permission !== "granted") {
+      showToast("Notifications are blocked", "Allow notifications in your browser settings.");
+      return;
+    }
+
+    new Notification("Cadence", {
+      body: "This is a test notification.",
+      tag: "cadence-test-notification",
+    });
+    showToast("Notification sent", "Check your system notifications.");
+  } catch (error) {
+    showToast("Notification failed", getErrorMessage(error));
   }
 }
 
