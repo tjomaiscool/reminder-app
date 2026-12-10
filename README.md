@@ -23,6 +23,12 @@ npm start
 
 Then open `http://localhost:4173`.
 
+## Vercel preview
+
+The Vercel build serves the compiled browser client from `.vercel-build`. If no API server is available, the client automatically uses the browser's local storage, so tasks and completion history stay on that browser and device. This keeps the preview usable without treating Vercel's temporary function filesystem as a permanent database.
+
+For shared or cross-device data, the app still needs a durable backend such as the Render API and Neon database described in `docs/ROADMAP.md`.
+
 The database is created automatically the first time the server starts. It is intentionally ignored by Git so personal task data stays local.
 
 ## Reports and history

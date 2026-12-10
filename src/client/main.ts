@@ -5,8 +5,11 @@ import type {
   TodayResponse,
   WeeklyReportResponse,
 } from "../shared/types.js";
+import { localApiRequest } from "./local-storage-api.js";
 
 type View = "today" | "reports" | "admin";
+
+let localDataMode = false;
 
 const state: {
   view: View;
@@ -747,8 +750,21 @@ function renderError(message: string): void {
 }
 
 async function apiRequest<T = unknown>(url: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, options);
+  if (localDataMode) return localApiRequest<T>(url, options);
+
+  let response: Response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      localDataMode = true;
+      return localApiRequest<T>(url, options);
+    }
+    throw error;
+  }
+
   const text = await response.text();
+  const contentType = response.headers.get("content-type") ?? "";
   let body: unknown = null;
   if (text) {
     try {
@@ -759,9 +775,26 @@ async function apiRequest<T = unknown>(url: string, options: RequestInit = {}): 
   }
   if (!response.ok) {
     const message = isRecord(body) && typeof body.error === "string" ? body.error : `Request failed (${response.status}).`;
+    if (response.status === 404 && isPublicStaticApiRequest(url, options)) {
+      localDataMode = true;
+      return localApiRequest<T>(url, options);
+    }
     throw new Error(message);
   }
+
+  if (!contentType.includes("json") && isPublicStaticApiRequest(url, options)) {
+    localDataMode = true;
+    return localApiRequest<T>(url, options);
+  }
+
   return body as T;
+}
+
+function isPublicStaticApiRequest(url: string, options: RequestInit): boolean {
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method !== "GET") return false;
+  const pathname = new URL(url, window.location.origin).pathname;
+  return pathname === "/api/today" || pathname === "/api/tasks" || pathname === "/api/reports";
 }
 
 function getErrorMessage(error: unknown): string {

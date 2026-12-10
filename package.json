@@ -8,6 +8,8 @@
     "build": "npm run build:server && npm run build:client",
     "build:server": "tsc -p tsconfig.server.json",
     "build:client": "tsc -p tsconfig.client.json",
+    "check:vercel": "tsc -p tsconfig.vercel.json",
+    "build:vercel": "npm run build:client && npm run check:vercel && node scripts/prepare-vercel.mjs",
     "start": "node dist/server/server.js",
     "dev": "npm run build && npm start"
   },
