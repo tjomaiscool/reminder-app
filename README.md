@@ -29,6 +29,10 @@ The Vercel build serves the compiled browser client from `.vercel-build`. If no 
 
 For shared or cross-device data, the app still needs a durable backend such as the Render API and Neon database described in `docs/ROADMAP.md`.
 
+## Scheduled notifications
+
+Use the **Notifications: Off** button to request permission and turn on a reminder every two minutes. The same button changes to **Notifications: On** and turns the schedule off when pressed again. The schedule is stored in this browser, and the page must remain open enough for the browser to run its timer; reliable notifications after the app is closed require a push-notification backend.
+
 The database is created automatically the first time the server starts. It is intentionally ignored by Git so personal task data stays local.
 
 ## Reports and history

@@ -10,6 +10,11 @@ import { localApiRequest } from "./local-storage-api.js";
 type View = "today" | "reports" | "admin";
 
 let localDataMode = false;
+const NOTIFICATION_INTERVAL_MS = 2 * 60 * 1000;
+const NOTIFICATION_PREFERENCE_KEY = "cadence.scheduled-notifications.enabled";
+let notificationTimer: number | null = null;
+let scheduledNotificationsEnabled = loadNotificationPreference();
+let serviceWorkerRegistration: Promise<ServiceWorkerRegistration | null> = Promise.resolve(null);
 
 const state: {
   view: View;
@@ -46,13 +51,30 @@ const breadcrumbPage = document.querySelector<HTMLSpanElement>("#breadcrumbPage"
 const topbarDate = document.querySelector<HTMLSpanElement>("#topbarDate")!;
 const navTodayCount = document.querySelector<HTMLSpanElement>("#navTodayCount")!;
 const navTaskCount = document.querySelector<HTMLSpanElement>("#navTaskCount")!;
+const notificationToggleButton = document.querySelector<HTMLButtonElement>("#notificationToggleButton")!;
 
 if (!pageContent || !modalBackdrop || !taskForm || !taskNameInput || !taskDescriptionInput || !weeklyFrequencyInput || !taskEnabledInput || !taskEnabledLabel || !formError || !modalTitle || !modalEyebrow || !saveTaskButton || !toastRegion || !breadcrumbPage || !topbarDate || !navTodayCount || !navTaskCount) {
   throw new Error("Cadence could not find its application shell.");
 }
 
 bindEvents();
+syncNotificationButton();
 void refreshData();
+void registerServiceWorker();
+void restoreScheduledNotifications();
+
+async function registerServiceWorker(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+
+  serviceWorkerRegistration = navigator.serviceWorker
+    .register("/service-worker.js", { scope: "/" })
+    .then(() => navigator.serviceWorker.ready)
+    .catch((error: unknown) => {
+      console.warn("Cadence could not register its service worker.", error);
+      return null;
+    });
+  await serviceWorkerRegistration;
+}
 
 function bindEvents(): void {
   document.addEventListener("click", (event) => {
@@ -492,8 +514,8 @@ async function handleAction(action: string, id?: string, dateKey?: string, compl
     closeModal();
     return;
   }
-  if (action === "test-notification") {
-    await sendTestNotification();
+  if (action === "toggle-notifications") {
+    await toggleScheduledNotifications();
     return;
   }
   if (action === "edit-task" && id) {
@@ -540,7 +562,13 @@ async function handleAction(action: string, id?: string, dateKey?: string, compl
   }
 }
 
-async function sendTestNotification(): Promise<void> {
+async function toggleScheduledNotifications(): Promise<void> {
+  if (scheduledNotificationsEnabled) {
+    stopScheduledNotifications();
+    showToast("Scheduled notifications off", "You will not receive the two-minute reminders.");
+    return;
+  }
+
   if (!("Notification" in window)) {
     showToast("Notifications unavailable", "This browser does not support web notifications.");
     return;
@@ -556,13 +584,89 @@ async function sendTestNotification(): Promise<void> {
       return;
     }
 
-    new Notification("Cadence", {
-      body: "This is a test notification.",
-      tag: "cadence-test-notification",
-    });
-    showToast("Notification sent", "Check your system notifications.");
+    startScheduledNotifications();
+    showToast("Scheduled notifications on", "A reminder will arrive every 2 minutes while the app is running.");
   } catch (error) {
-    showToast("Notification failed", getErrorMessage(error));
+    showToast("Notifications could not start", getErrorMessage(error));
+  }
+}
+
+function startScheduledNotifications(): void {
+  if (notificationTimer !== null) return;
+
+  scheduledNotificationsEnabled = true;
+  saveNotificationPreference(true);
+  syncNotificationButton();
+  notificationTimer = window.setInterval(() => {
+    void sendScheduledNotification();
+  }, NOTIFICATION_INTERVAL_MS);
+}
+
+function stopScheduledNotifications(): void {
+  if (notificationTimer !== null) {
+    window.clearInterval(notificationTimer);
+    notificationTimer = null;
+  }
+  scheduledNotificationsEnabled = false;
+  saveNotificationPreference(false);
+  syncNotificationButton();
+}
+
+async function restoreScheduledNotifications(): Promise<void> {
+  if (!scheduledNotificationsEnabled) {
+    syncNotificationButton();
+    return;
+  }
+
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    stopScheduledNotifications();
+    return;
+  }
+
+  startScheduledNotifications();
+}
+
+async function sendScheduledNotification(): Promise<void> {
+  if (!scheduledNotificationsEnabled || !("Notification" in window)) return;
+
+  try {
+    const body = "Your scheduled Cadence reminder.";
+    const registration = await serviceWorkerRegistration;
+    if (registration) {
+      await registration.showNotification("Cadence", {
+        body,
+        tag: "cadence-scheduled-" + Date.now(),
+      });
+    } else {
+      new Notification("Cadence", {
+        body,
+        tag: "cadence-scheduled-" + Date.now(),
+      });
+    }
+  } catch (error) {
+    stopScheduledNotifications();
+    showToast("Scheduled notifications stopped", getErrorMessage(error));
+  }
+}
+
+function syncNotificationButton(): void {
+  notificationToggleButton.textContent = scheduledNotificationsEnabled ? "Notifications: On" : "Notifications: Off";
+  notificationToggleButton.setAttribute("aria-pressed", String(scheduledNotificationsEnabled));
+}
+
+function loadNotificationPreference(): boolean {
+  try {
+    return window.localStorage.getItem(NOTIFICATION_PREFERENCE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveNotificationPreference(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(NOTIFICATION_PREFERENCE_KEY, String(enabled));
+  } catch {
+    // The timer still works for this page session when storage is unavailable.
   }
 }
 
