@@ -15,6 +15,7 @@ import {
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const publicDirectory = join(projectRoot, "public");
 const clientDirectory = join(projectRoot, "dist", "client");
+const sharedDirectory = join(projectRoot, "dist", "shared");
 const database = new Database(join(projectRoot, "data", "db.json"));
 const port = Number(process.env.PORT ?? 4173);
 
@@ -168,8 +169,15 @@ async function handleApiRequest(
 
 async function serveStatic(pathname: string, response: ServerResponse, headOnly: boolean): Promise<void> {
   const isClientAsset = pathname.startsWith("/client/");
-  const baseDirectory = isClientAsset ? clientDirectory : publicDirectory;
-  const requestedPath = isClientAsset ? pathname.slice("/client/".length) : pathname === "/" ? "index.html" : pathname.slice(1);
+  const isSharedAsset = pathname.startsWith("/shared/");
+  const baseDirectory = isClientAsset ? clientDirectory : isSharedAsset ? sharedDirectory : publicDirectory;
+  const requestedPath = isClientAsset
+    ? pathname.slice("/client/".length)
+    : isSharedAsset
+      ? pathname.slice("/shared/".length)
+      : pathname === "/"
+        ? "index.html"
+        : pathname.slice(1);
   const targetPath = safeResolve(baseDirectory, requestedPath);
 
   try {

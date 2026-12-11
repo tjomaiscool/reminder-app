@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.vercel-build/
 data/db.json
 data/db.json.tmp
 npm-debug.log*
