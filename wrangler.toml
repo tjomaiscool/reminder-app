@@ -11,5 +11,5 @@ crons = ["*/2 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "cadence"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "b01ee6d7-39ab-46bd-ae1b-54fec0d216f1"
 migrations_dir = "worker/migrations"
