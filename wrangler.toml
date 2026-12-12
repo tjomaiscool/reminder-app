@@ -1,0 +1,15 @@
+name = "cadence-api"
+main = "worker/index.ts"
+compatibility_date = "2026-12-12"
+
+[vars]
+REQUIRE_AUTH = "true"
+
+[triggers]
+crons = ["*/2 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cadence"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "worker/migrations"

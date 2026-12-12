@@ -17,6 +17,8 @@ const state: {
   editingTaskId: string | null;
   loading: boolean;
   authRequired: boolean;
+  authenticated: boolean;
+  pushEnabled: boolean;
 } = {
   view: "today",
   today: null,
@@ -26,6 +28,8 @@ const state: {
   editingTaskId: null,
   loading: true,
   authRequired: false,
+  authenticated: false,
+  pushEnabled: false,
 };
 
 const appShell = document.querySelector<HTMLDivElement>("#appShell")!;
@@ -35,6 +39,7 @@ const loginPassword = document.querySelector<HTMLInputElement>("#loginPassword")
 const loginButton = document.querySelector<HTMLButtonElement>("#loginButton")!;
 const loginError = document.querySelector<HTMLParagraphElement>("#loginError")!;
 const logoutButton = document.querySelector<HTMLButtonElement>("#logoutButton")!;
+const notificationToggleButton = document.querySelector<HTMLButtonElement>("#notificationToggleButton")!;
 const pageContent = document.querySelector<HTMLDivElement>("#pageContent")!;
 const modalBackdrop = document.querySelector<HTMLDivElement>("#modalBackdrop")!;
 const taskForm = document.querySelector<HTMLFormElement>("#taskForm")!;
@@ -53,12 +58,14 @@ const topbarDate = document.querySelector<HTMLSpanElement>("#topbarDate")!;
 const navTodayCount = document.querySelector<HTMLSpanElement>("#navTodayCount")!;
 const navTaskCount = document.querySelector<HTMLSpanElement>("#navTaskCount")!;
 const sliderGestures = new Map<number, { button: HTMLButtonElement; startX: number; maxTravel: number }>();
+let serviceWorkerRegistration: Promise<ServiceWorkerRegistration | null> = Promise.resolve(null);
 
-if (!appShell || !loginScreen || !loginForm || !loginPassword || !loginButton || !loginError || !logoutButton || !pageContent || !modalBackdrop || !taskForm || !taskNameInput || !taskDescriptionInput || !weeklyFrequencyInput || !taskEnabledInput || !taskEnabledLabel || !formError || !modalTitle || !modalEyebrow || !saveTaskButton || !toastRegion || !breadcrumbPage || !topbarDate || !navTodayCount || !navTaskCount) {
+if (!appShell || !loginScreen || !loginForm || !loginPassword || !loginButton || !loginError || !logoutButton || !notificationToggleButton || !pageContent || !modalBackdrop || !taskForm || !taskNameInput || !taskDescriptionInput || !weeklyFrequencyInput || !taskEnabledInput || !taskEnabledLabel || !formError || !modalTitle || !modalEyebrow || !saveTaskButton || !toastRegion || !breadcrumbPage || !topbarDate || !navTodayCount || !navTaskCount) {
   throw new Error("Cadence could not find its application shell.");
 }
 
 bindEvents();
+serviceWorkerRegistration = registerServiceWorker();
 void initialize();
 
 function bindEvents(): void {
@@ -160,9 +167,17 @@ async function initialize(): Promise<void> {
   try {
     const session = await apiRequest<{ required: boolean; authenticated: boolean }>("/api/auth/session");
     state.authRequired = session.required;
+    state.authenticated = session.authenticated;
     if (!session.authenticated) {
       showLogin();
       return;
+    }
+    try {
+      await refreshPushStatus();
+    } catch (error) {
+      console.warn("Cadence could not check notification status.", error);
+      state.pushEnabled = false;
+      syncNotificationButton();
     }
     await refreshData();
   } catch (error) {
@@ -229,7 +244,8 @@ function renderChrome(): void {
   topbarDate.textContent = today ? formatShortDate(today) : "";
   navTodayCount.textContent = String((state.today?.lanes.must.length ?? 0) + (state.today?.lanes.optional.length ?? 0));
   navTaskCount.textContent = String(state.adminTasks.filter((task) => task.enabled).length);
-  logoutButton.hidden = !state.authRequired;
+  logoutButton.hidden = !state.authRequired || !state.authenticated;
+  syncNotificationButton();
 
   document.querySelectorAll<HTMLElement>("[data-view]").forEach((button) => {
     const active = button.dataset.view === state.view;
@@ -565,6 +581,10 @@ async function handleAction(action: string, id?: string, dateKey?: string, compl
     await signOut();
     return;
   }
+  if (action === "toggle-notifications") {
+    await togglePushNotifications();
+    return;
+  }
   if (action === "new-task") {
     openModal();
     return;
@@ -629,9 +649,17 @@ async function signIn(): Promise<void> {
       headers: { "content-type": "application/json" },
     });
     state.authRequired = true;
+    state.authenticated = true;
     loginScreen.hidden = true;
     appShell.hidden = false;
     loginPassword.value = "";
+    try {
+      await refreshPushStatus();
+    } catch (error) {
+      console.warn("Cadence could not check notification status.", error);
+      state.pushEnabled = false;
+      syncNotificationButton();
+    }
     await refreshData();
   } catch (error) {
     loginError.textContent = getErrorMessage(error);
@@ -652,6 +680,8 @@ async function signOut(): Promise<void> {
 }
 
 function showLogin(): void {
+  state.authenticated = false;
+  state.pushEnabled = false;
   state.today = null;
   state.adminTasks = [];
   state.report = null;
@@ -663,7 +693,128 @@ function showLogin(): void {
   loginPassword.value = "";
   loginError.hidden = true;
   loginError.textContent = "";
+  syncNotificationButton();
   window.requestAnimationFrame(() => loginPassword.focus());
+}
+
+async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (!("serviceWorker" in navigator)) return null;
+  try {
+    return await navigator.serviceWorker.register("/service-worker.js");
+  } catch (error) {
+    console.warn("Cadence could not register its notification service worker.", error);
+    return null;
+  }
+}
+
+async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (!("serviceWorker" in navigator)) return null;
+  const registered = await serviceWorkerRegistration;
+  if (registered) return registered;
+  try {
+    return await navigator.serviceWorker.ready;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshPushStatus(): Promise<void> {
+  const registration = await getServiceWorkerRegistration();
+  const subscription = registration && "PushManager" in window
+    ? await registration.pushManager.getSubscription()
+    : null;
+  if (!subscription) {
+    state.pushEnabled = false;
+    syncNotificationButton();
+    return;
+  }
+
+  const status = await apiRequest<{ enabled: boolean }>(`/api/push/status?endpoint=${encodeURIComponent(subscription.endpoint)}`);
+  state.pushEnabled = status.enabled;
+  syncNotificationButton();
+}
+
+async function togglePushNotifications(): Promise<void> {
+  notificationToggleButton.disabled = true;
+  try {
+    const registration = await getServiceWorkerRegistration();
+    if (!registration || !("PushManager" in window) || !("Notification" in window)) {
+      throw new Error("This browser does not support web push notifications.");
+    }
+
+    const currentSubscription = await registration.pushManager.getSubscription();
+    if (state.pushEnabled) {
+      if (currentSubscription) {
+        await apiRequest("/api/push/subscriptions", {
+          method: "DELETE",
+          body: JSON.stringify({ endpoint: currentSubscription.endpoint }),
+          headers: { "content-type": "application/json" },
+        });
+        await currentSubscription.unsubscribe();
+      }
+      state.pushEnabled = false;
+      syncNotificationButton();
+      showToast("Notifications turned off", "This device will stop receiving reminders.");
+      return;
+    }
+
+    const config = await apiRequest<{ configured: boolean; publicKey: string | null }>("/api/push/config");
+    if (!config.configured || !config.publicKey) {
+      throw new Error("Push notifications are not configured on the backend yet.");
+    }
+
+    const permission = Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
+    if (permission !== "granted") throw new Error("Notification permission was not granted.");
+
+    const subscription = currentSubscription ?? await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(config.publicKey),
+    });
+    const serialized = subscription.toJSON();
+    if (!serialized.endpoint || !serialized.keys?.p256dh || !serialized.keys.auth) {
+      throw new Error("The browser returned an incomplete push subscription.");
+    }
+    await apiRequest("/api/push/subscriptions", {
+      method: "POST",
+      body: JSON.stringify({
+        endpoint: serialized.endpoint,
+        keys: { p256dh: serialized.keys.p256dh, auth: serialized.keys.auth },
+      }),
+      headers: { "content-type": "application/json" },
+    });
+    state.pushEnabled = true;
+    syncNotificationButton();
+    showToast("Notifications turned on", "Reminders will arrive every two minutes while enabled.");
+  } catch (error) {
+    showToast("Could not change notifications", getErrorMessage(error));
+  } finally {
+    notificationToggleButton.disabled = false;
+    syncNotificationButton();
+  }
+}
+
+function syncNotificationButton(): void {
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  notificationToggleButton.hidden = !state.authenticated;
+  notificationToggleButton.disabled = !supported || !state.authenticated;
+  notificationToggleButton.setAttribute("aria-pressed", String(state.pushEnabled));
+  notificationToggleButton.textContent = !supported
+    ? "Notifications unavailable"
+    : state.pushEnabled
+      ? "Notifications: On"
+      : "Notifications: Off";
+}
+
+function urlBase64ToUint8Array(value: string): ArrayBuffer {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const bytes = new Uint8Array(buffer);
+  for (let index = 0; index < rawData.length; index += 1) bytes[index] = rawData.charCodeAt(index);
+  return buffer;
 }
 
 async function toggleCompletion(taskId: string): Promise<void> {

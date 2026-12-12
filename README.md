@@ -9,7 +9,7 @@ Cadence is a personal periodic-task reminder app written entirely in TypeScript.
 - a Reports view for the current week and any past week;
 - an Admin view for creating and managing recurring tasks.
 
-Cadence supports one shared password for its single-user workspace. Production startup requires `APP_PASSWORD`; do not deploy without setting it as a Render secret.
+Cadence supports one shared password for its single-user workspace. Production startup requires `APP_PASSWORD`; do not deploy without setting it as a secret in the hosting provider.
 
 ## Run it
 
@@ -67,7 +67,49 @@ Set `DATABASE_URL` when starting the app to use Neon. The server verifies that t
 
 Local development remains bound to localhost. In production, `GET /api/health` stays public for Render's health check; task and report APIs require a valid password session.
 
-## Deployment preparation (Vercel + Render)
+## Cloudflare Worker + D1 + scheduled push notifications
+
+This repository includes a Cloudflare Worker backend in `worker/`. It stores tasks, completions, and browser push subscriptions in D1. The Worker has a Cron Trigger of `*/2 * * * *`, so every subscribed device receives a Web Push reminder every two minutes while notifications are enabled. The browser service worker can display that push while the web page is closed.
+
+The Cloudflare setup needs to be completed once from a machine authenticated to your Cloudflare account:
+
+```powershell
+npx wrangler login
+npx wrangler d1 create cadence
+```
+
+Copy the `database_id` from the D1 command into `wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`, then apply the schema:
+
+```powershell
+npm run worker:migrate:remote
+```
+
+Generate one VAPID key pair and keep the private key out of Git:
+
+```powershell
+npm run worker:generate-vapid
+npx wrangler secret put APP_PASSWORD
+npx wrangler secret put SESSION_SECRET
+npx wrangler secret put VAPID_SUBJECT
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+npm run worker:deploy
+```
+
+Use a `mailto:` value for `VAPID_SUBJECT`. Put the generated public and private keys into their matching secrets. `APP_PASSWORD` protects the app and must be at least 32 UTF-8 bytes; `SESSION_SECRET` should be a separate random secret. After deployment, copy the Worker URL into the `/api/:path*` destination in `vercel.json` so the Vercel frontend proxies its API calls to Cloudflare instead of Render.
+
+Before switching the Vercel rewrite, export the existing Neon data and apply the generated SQL to D1:
+
+```powershell
+npm run worker:export-neon
+npx wrangler d1 execute cadence --remote --file=./data/cadence-d1-import.sql
+```
+
+The generated file is ignored by Git because it contains personal task history.
+
+The schedule is an interval expression, so `*/2 * * * *` runs every two minutes. Cloudflare evaluates cron expressions in UTC; that does not change this two-minute interval. The current push message is intentionally generic; task-specific due times can be added later without changing the subscription flow.
+
+## Existing Vercel + Render deployment
 
 Production uses a signed, HTTP-only, `Secure`, `SameSite=Strict` session cookie that expires after 30 days. Passwords must be at least 32 UTF-8 bytes. Mutating API requests also require a same-origin custom header; permissive CORS remains disabled. Keep the password in environment variables only; do not commit it or put it in Vercel settings.
 

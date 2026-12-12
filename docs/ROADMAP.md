@@ -1,6 +1,6 @@
 # Cadence — product and delivery roadmap
 
-**Status:** proposal for review · **Scope:** deployment planning; Neon persistence is implemented locally but not yet provisioned or verified against a Neon project
+**Status:** proposal for review; Cloudflare migration implementation is in progress · **Scope:** deployment planning and the selected Vercel + Cloudflare Worker + D1 target
 
 ## Vision
 
@@ -16,12 +16,45 @@ The near-term goal is **a usable hosted application**, not a native iOS/Android 
 - A versioned schema migration and a validated, one-time JSON import command.
 - Today, Admin, and Reports views; current-week and historical completion data.
 - Responsive CSS breakpoints exist, but mobile usability has not yet been validated on actual devices.
-- Single-user password authentication is implemented for the task API; production requires `APP_PASSWORD` and Neon `DATABASE_URL`. No user accounts, web app manifest, service worker, or push subscription flow exists. Render and Vercel configuration is prepared but not deployed.
-- The client calls relative `/api/*` routes. Vercel is configured to rewrite these to the Render API; permissive CORS headers have been removed.
+- Single-user password authentication is implemented for the task API. The migration branch adds a web app manifest, a push service worker, and an opt-in push subscription flow backed by a Cloudflare Worker and D1, but Cloudflare resources and production delivery are not yet verified.
+- The client calls relative `/api/*` routes. Vercel remains configured for the existing Render API until the deployed Worker URL is available; permissive CORS headers have been removed.
 
-**Consequences:** a Vercel + Render deployment needs an explicit frontend/API boundary; a hosted Render process must listen on `0.0.0.0:$PORT`; Render must use Neon rather than the local JSON fallback; and public access must not expose personal task data or unauthenticated write endpoints.
+**Consequences:** the frontend still needs an explicit same-origin API boundary; Cloudflare must hold D1 and Worker secrets server-side; the Cron Trigger must be deployed and tested; and public access must not expose personal task data or unauthenticated write endpoints.
 
-## Proposed production shape
+## Current migration decision
+
+The selected target is Vercel for the static frontend and Cloudflare for the backend:
+
+- Cloudflare Worker handles the existing `/api/*` contract, signed password sessions, and push subscription routes.
+- Cloudflare D1 stores tasks, completions, and per-device push subscriptions.
+- A `*/2 * * * *` Cron Trigger sends a generic reminder through Web Push to opted-in devices without requiring an open tab.
+- Render + Neon remain the existing fallback deployment until the Worker is deployed, its D1 database is initialized, and the Vercel rewrite is pointed at the Worker URL.
+
+## Cloudflare production shape
+
+```text
+Phone / desktop browser
+    |
+    | HTTPS
+    v
+Vercel — static frontend (HTML, CSS, compiled TypeScript)
+    |
+    | /api/* via same-origin rewrite
+    v
+Cloudflare Worker — API, authentication, and Cron Trigger
+    |
+    v
+D1 — tasks, completions, and push subscriptions
+
+Cloudflare Cron Trigger -> Web Push service -> Vercel-origin service worker
+```
+
+- **Vercel** hosts browser assets; it is not the database or background scheduler.
+- **Cloudflare Worker** handles the API, authorization, scheduled delivery, and push-service calls. Keep `APP_PASSWORD`, `SESSION_SECRET`, and VAPID private material in Worker secrets.
+- **D1** hosts the durable SQLite-compatible tables. Apply the checked-in migration before production traffic is switched.
+- **API routing decision:** keep the current `/api/*` client contract through a same-origin Vercel rewrite to the deployed Worker. Never combine credentialed requests with `Access-Control-Allow-Origin: *`.
+
+## Legacy Render + Neon production shape
 
 ```text
 Phone / desktop browser

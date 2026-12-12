@@ -1,6 +1,6 @@
 # Cadence — delivery backlog
 
-**Status:** proposed checklist · **Priority order:** Hosting → Mobile UX → PWA installation → Notifications
+**Status:** proposed checklist; Cloudflare Worker/D1 implementation is in progress · **Priority order:** Hosting → Mobile UX → PWA installation → Notifications
 
 These are planned tasks, not completed work. Owners, estimates, and delivery dates should be assigned during review. Each ID can become a GitHub issue or a small implementation PR. For context and milestone exit criteria, see [ROADMAP.md](ROADMAP.md).
 
@@ -9,7 +9,7 @@ These are planned tasks, not completed work. Owners, estimates, and delivery dat
 ### H-01 — Production access and configuration decision (P0, blocker)
 - [x] Decide the initial identity/authentication model: one shared password for a private single-user app; no public unauthenticated CRUD access.
 - [x] Define local and production environment variables and secret handling (staging is not configured).
-- [x] Use a same-origin Vercel rewrite to route `/api/*` to Render.
+- [x] Use a same-origin Vercel rewrite to route `/api/*` to the configured backend; the migration target is Cloudflare Worker.
 - **Acceptance:** an agreed short security/deployment design covers login/access, API protection, CORS/cookies or token handling, and secret storage.
 
 ### H-02 — PostgreSQL schema and migration plan (P0, depends on H-01)
@@ -126,3 +126,13 @@ These are planned tasks, not completed work. Owners, estimates, and delivery dat
 7. **Push feasibility, subscriptions, and reports** — N-01 through N-03 (split further when scoped).
 
 No dates or assignees are implied by this checklist. Review and assign work before execution.
+
+## Current Cloudflare migration addendum
+
+The original H-06 Render/Neon checklist remains as deployment history. For the current migration, replace it with these release gates:
+
+- [ ] Create the `cadence` D1 database, replace the placeholder ID in `wrangler.toml`, and apply `worker/migrations/0001_initial.sql` remotely.
+- [ ] Set `APP_PASSWORD`, `SESSION_SECRET`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` as Worker secrets.
+- [ ] Deploy the Worker with the `*/2 * * * *` Cron Trigger and verify `/api/health`, auth, D1 CRUD, and a real push delivery.
+- [ ] Export existing Neon data and import it into D1 before changing the Vercel rewrite destination.
+- [ ] Update `vercel.json` to the deployed Worker URL and run the complete Today/Admin/Reports smoke test.
