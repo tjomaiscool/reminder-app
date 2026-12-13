@@ -103,10 +103,11 @@ These are planned tasks, not completed work. Owners, estimates, and delivery dat
 - **Acceptance:** short technical design with notification examples and edge cases; no implementation implied.
 
 ### N-02 — Web Push delivery and preferences (P2, depends on N-01 and P-02)
-- [ ] Add a user-triggered permission request and per-device subscribe/unsubscribe UX.
-- [ ] Store endpoint/subscription data securely; protect subscription APIs and remove expired subscriptions.
-- [ ] Choose VAPID key management and a server-side scheduled delivery mechanism.
-- [ ] Avoid duplicate sends, respect user schedule/quiet hours, and make errors observable.
+- [x] Add a user-triggered permission request and per-device subscribe/unsubscribe UX.
+- [x] Store endpoint/subscription data in D1; protect subscription APIs and remove expired subscriptions.
+- [x] Use VAPID keys and a Cloudflare Cron Trigger for delivery.
+- [x] Log delivery failures and remove invalid subscriptions.
+- [ ] Add quiet hours or per-user delivery preferences; current behavior is a generic reminder every two minutes while a device is subscribed, as requested.
 - **Acceptance:** opted-in devices receive a test notification and can reliably disable it.
 
 ### N-03 — Scheduled summary/report notifications (P2, depends on N-02)
@@ -131,8 +132,10 @@ No dates or assignees are implied by this checklist. Review and assign work befo
 
 The original H-06 Render/Neon checklist remains as deployment history. For the current migration, replace it with these release gates:
 
-- [ ] Create the `cadence` D1 database, replace the placeholder ID in `wrangler.toml`, and apply `worker/migrations/0001_initial.sql` remotely.
-- [ ] Set `APP_PASSWORD`, `SESSION_SECRET`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` as Worker secrets.
-- [ ] Deploy the Worker with the `*/2 * * * *` Cron Trigger and verify `/api/health`, auth, D1 CRUD, and a real push delivery.
-- [ ] Export existing Neon data and import it into D1 before changing the Vercel rewrite destination.
-- [ ] Update `vercel.json` to the deployed Worker URL and run the complete Today/Admin/Reports smoke test.
+- [x] Create the `cadence` D1 database, configure its ID in `wrangler.toml`, and apply `worker/migrations/0001_initial.sql` remotely.
+- [x] Set `APP_PASSWORD`, `SESSION_SECRET`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` as Worker secrets.
+- [x] Deploy the Worker with the `*/2 * * * *` Cron Trigger; verify the trigger, `/api/health`, and that anonymous task access is rejected.
+- [ ] Verify authenticated D1 CRUD and a real push delivery from an opted-in browser.
+- [x] Export existing Neon data and import it into D1 before changing the Vercel rewrite destination; verified 6 tasks and 30 completions with no orphaned completions.
+- [x] Update `vercel.json` to the deployed Worker URL.
+- [ ] Deploy the Vercel rewrite and run the complete Today/Admin/Reports and notification-toggle smoke test.

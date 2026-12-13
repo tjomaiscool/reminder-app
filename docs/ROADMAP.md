@@ -16,10 +16,10 @@ The near-term goal is **a usable hosted application**, not a native iOS/Android 
 - A versioned schema migration and a validated, one-time JSON import command.
 - Today, Admin, and Reports views; current-week and historical completion data.
 - Responsive CSS breakpoints exist, but mobile usability has not yet been validated on actual devices.
-- Single-user password authentication is implemented for the task API. The migration branch adds a web app manifest, a push service worker, and an opt-in push subscription flow backed by a Cloudflare Worker and D1, but Cloudflare resources and production delivery are not yet verified.
-- The client calls relative `/api/*` routes. Vercel remains configured for the existing Render API until the deployed Worker URL is available; permissive CORS headers have been removed.
+- Single-user password authentication is implemented for the task API. The Cloudflare Worker is deployed with D1-backed APIs, an opt-in push subscription flow, a service worker, and a two-minute Cron Trigger. Health and anonymous-access checks pass; real browser push delivery still needs verification.
+- The client calls relative `/api/*` routes. `vercel.json` now targets the deployed Worker; the Vercel production deployment and end-to-end cutover checks are pending. Permissive CORS headers have been removed.
 
-**Consequences:** the frontend still needs an explicit same-origin API boundary; Cloudflare must hold D1 and Worker secrets server-side; the Cron Trigger must be deployed and tested; and public access must not expose personal task data or unauthenticated write endpoints.
+**Consequences:** Cloudflare holds D1 and Worker secrets server-side; the Cron Trigger is deployed; Vercel production routing and a real opted-in browser delivery still need verification. Public access must not expose personal task data or unauthenticated write endpoints.
 
 ## Current migration decision
 
@@ -28,7 +28,7 @@ The selected target is Vercel for the static frontend and Cloudflare for the bac
 - Cloudflare Worker handles the existing `/api/*` contract, signed password sessions, and push subscription routes.
 - Cloudflare D1 stores tasks, completions, and per-device push subscriptions.
 - A `*/2 * * * *` Cron Trigger sends a generic reminder through Web Push to opted-in devices without requiring an open tab.
-- Render + Neon remain the existing fallback deployment until the Worker is deployed, its D1 database is initialized, and the Vercel rewrite is pointed at the Worker URL.
+- Render + Neon remain the existing fallback deployment until Vercel production uses the Worker rewrite and the end-to-end workflow and push delivery are verified.
 
 ## Cloudflare production shape
 
@@ -136,7 +136,7 @@ Potential capabilities:
 - Server-side scheduling, retries, delivery logs, and duplicate suppression; no dependence on a browser tab remaining open.
 - Respect the configured user time zone and notification quiet hours.
 
-**Later design decisions:** reminder cadence, exact report wording/metrics, scheduler approach (Render cron/worker or another service), device targeting, retention policy, and notification preferences. No provider or precise trigger set is selected by this roadmap.
+**Later design decisions:** task-aware reminder wording, progress-report metrics, device targeting, retention policy, and quiet-hour preferences. The current reminder cadence is every two minutes while a device is subscribed; the scheduler is a Cloudflare Worker Cron Trigger.
 
 **Platform note:** Web Push requires a service worker, supported browser/platform, secure origin, and permission. On iOS/iPadOS 16.4+ the push-permission flow applies to Home Screen web apps and must follow a user interaction. Notification delivery is best-effort; the product must remain useful without it.
 

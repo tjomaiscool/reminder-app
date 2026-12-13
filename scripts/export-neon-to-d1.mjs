@@ -27,10 +27,8 @@ try {
 
   const statements = [
     "-- Generated from the configured Neon database. Review before applying to D1.",
-    "BEGIN;",
     ...tasksResult.rows.map((task) => `INSERT INTO tasks (id, name, description, enabled, weekly_frequency, assigned_days, created_at, updated_at) VALUES (${sqlText(task.id)}, ${sqlText(task.name)}, ${sqlText(task.description)}, ${task.enabled ? 1 : 0}, ${Number(task.weekly_frequency)}, ${sqlText(JSON.stringify(task.assigned_days ?? []))}, ${sqlText(toIsoString(task.created_at))}, ${sqlText(toIsoString(task.updated_at))}) ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, enabled = excluded.enabled, weekly_frequency = excluded.weekly_frequency, assigned_days = excluded.assigned_days, created_at = excluded.created_at, updated_at = excluded.updated_at;`),
     ...completionsResult.rows.map((completion) => `INSERT INTO completions (id, task_id, date_key, completed_at) VALUES (${sqlText(completion.id)}, ${sqlText(completion.task_id)}, ${sqlText(toDateKey(completion.date_key))}, ${sqlText(toIsoString(completion.completed_at))}) ON CONFLICT(id) DO UPDATE SET task_id = excluded.task_id, date_key = excluded.date_key, completed_at = excluded.completed_at;`),
-    "COMMIT;",
     "",
   ];
 
