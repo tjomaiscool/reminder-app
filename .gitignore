@@ -1,5 +1,9 @@
 node_modules/
 dist/
+.env
+.env.*
 data/db.json
 data/db.json.tmp
+data/cadence-d1-import.sql
 npm-debug.log*
+.wrangler/

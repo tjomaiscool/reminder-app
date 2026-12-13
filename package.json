@@ -2,17 +2,36 @@
   "name": "cadence-reminder-app",
   "version": "1.0.0",
   "private": true,
-  "description": "A personal periodic task reminder app with a TypeScript server and file-backed database.",
+  "description": "A personal periodic task reminder app with a TypeScript server and Neon PostgreSQL persistence.",
   "type": "module",
   "scripts": {
     "build": "npm run build:server && npm run build:client",
     "build:server": "tsc -p tsconfig.server.json",
     "build:client": "tsc -p tsconfig.client.json",
+    "build:vercel": "npm run build:client && node scripts/build-vercel.mjs",
+    "test": "npm run build:server && node --test dist/server/auth.test.js",
+    "check:worker": "tsc -p tsconfig.worker.json",
     "start": "node dist/server/server.js",
-    "dev": "npm run build && npm start"
+    "dev": "npm run build && npm start",
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "wrangler deploy",
+    "worker:migrate:local": "wrangler d1 migrations apply cadence --local",
+    "worker:migrate:remote": "wrangler d1 migrations apply cadence --remote",
+    "worker:generate-vapid": "node scripts/generate-vapid.mjs",
+    "worker:export-neon": "node scripts/export-neon-to-d1.mjs",
+    "db:migrate": "npm run build:server && node dist/server/migrate.js",
+    "db:import": "npm run build:server && node dist/server/import-json.js"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@types/node": "^24.0.0",
-    "typescript": "^5.9.0"
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.173.1"
+  },
+  "dependencies": {
+    "@mmmike/web-push": "^1.5.0",
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1"
   }
 }

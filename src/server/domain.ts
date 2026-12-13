@@ -10,7 +10,11 @@ import type {
   WeeklyReportResponse,
 } from "../shared/types.js";
 
-export const APP_TIME_ZONE = process.env.APP_TIME_ZONE ?? "Europe/Copenhagen";
+const runtimeProcess = (globalThis as typeof globalThis & {
+  process?: { env?: Record<string, string | undefined> };
+}).process;
+
+export const APP_TIME_ZONE = runtimeProcess?.env?.APP_TIME_ZONE ?? "Europe/Copenhagen";
 
 export const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;

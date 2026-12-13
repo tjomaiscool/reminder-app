@@ -4,13 +4,15 @@ These instructions apply to repository changes unless a more specific instructio
 
 ## Project at a glance
 
-Cadence is a **single-user, periodic-task reminder app** written in TypeScript. Current code is not yet a deployed multi-service application.
+Cadence is a **single-user, periodic-task reminder app** written in TypeScript. The browser app is hosted on Vercel; the current backend migration targets a Cloudflare Worker with D1. Render + Neon remain the fallback until the Worker is deployed and verified.
 
 - `src/client/main.ts` — browser state, views, DOM rendering, and `/api/*` calls.
 - `public/index.html`, `public/styles.css` — static shell and styles, including mobile media queries.
-- `src/server/server.ts` — Node HTTP server, API routes, static asset serving.
+- `src/server/server.ts` — Node HTTP server, API routes, static asset serving, and password-protected production API access.
 - `src/server/domain.ts` — task scheduling, date/time-zone logic, weekly reports.
 - `src/server/database.ts` — current local JSON-file persistence.
+- `worker/` — Cloudflare Worker API, D1 persistence, authentication, and scheduled push delivery.
+- `worker/migrations/` — versioned D1 schema migrations.
 - `src/shared/types.ts` — API/domain data contracts shared by client and server.
 - `data/db.json` — personal local data, ignored by Git; never commit it.
 
@@ -23,8 +25,9 @@ npm start
 # open http://localhost:4173
 ```
 
-- The repository currently has `build`, `build:server`, `build:client`, `start`, and `dev` scripts; do not claim that automated unit/lint/test scripts exist until they are added.
+- The repository currently has `build`, `build:server`, `build:client`, `build:vercel`, `test`, `start`, and `dev` scripts.
 - Compile both client and server after TypeScript changes.
+- Run `npm run check:worker` after changing Worker code.
 - For behavior changes, add or propose focused automated tests; verify date boundaries and persisted history.
 - Keep changes small, reviewable, and scoped to the corresponding task ID in `docs/TASKS.md`.
 
@@ -39,18 +42,18 @@ npm start
 
 ## Delivery sequence
 
-1. First establish protected, durable hosting on **Vercel (web), Render (API), and Neon (PostgreSQL)**.
+1. Complete the protected backend migration on **Cloudflare Workers + D1**, with the frontend on Vercel. Render + Neon remain the fallback until production cutover is verified.
 2. Next audit and improve the phone-sized UI using actual device checks.
 3. Then make the site installable as a PWA.
 4. Last, design opt-in push reminders and scheduled progress reports.
 
-Do not implement a later phase by silently expanding an earlier-phase PR. This initial roadmap proposal is **documentation only**.
+Do not implement a later phase by silently expanding an earlier-phase PR. The Cloudflare Worker/D1 implementation is in progress; do not describe the migration as deployed until its release gates in `docs/TASKS.md` are verified.
 
 ## Security and data safeguards
 
 - **No public unauthenticated task API.** The original app assumes one trusted local user; this assumption must be revisited before production exposure.
 - Never commit `.env` files, database credentials, VAPID private keys, push subscriptions, or real `data/db.json` contents.
-- Do not place the Neon connection string or other server secrets in Vercel browser bundles.
+- Do not place the Neon connection string, Cloudflare Worker secrets, or other server secrets in Vercel browser bundles.
 - Keep browser/API origin and credential behavior explicit; do not rely on wildcard CORS for access control.
 - Do not assume a hosting filesystem is durable. Migrate stored task history carefully, with backup and verification.
 - Service workers and notifications must be opt-in, privacy-conscious, and conservative about caching authenticated responses.
